@@ -7,7 +7,6 @@ import {
   Plus,
   Pencil,
   Trash2,
-  PlayCircle,
   Share2,
   Check,
   ArrowUp,
@@ -19,9 +18,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import GuiaUso from "@/components/GuiaUso";
 import { ProyectoCombobox, type Proyecto } from "@/components/proyecto-combobox";
 import { AvanceModal } from "@/components/AvanceModal";
+import BitacoraTimeline, { type BitacoraTimelineEntry } from "@/components/bitacora/BitacoraTimeline";
 import { BITACORA_BUCKET as BUCKET, pathFromPublicUrl, type Foto, type EntradaBase } from "@/lib/bitacora-types";
+
+type EstadoProyecto = "ACTIVO" | "PAUSADO" | "FINALIZADO";
 
 interface Entrada extends EntradaBase {
   proyecto_nombre: string;
@@ -58,6 +61,7 @@ export default function BitacoraPage() {
 
   const [compartiendo, setCompartiendo] = useState(false);
   const [copiado, setCopiado] = useState(false);
+  const [estadoPorProyecto, setEstadoPorProyecto] = useState<Map<string, EstadoProyecto>>(new Map());
 
   useEffect(() => {
     void cargar();
@@ -75,13 +79,19 @@ export default function BitacoraPage() {
         .from("bitacora_entradas")
         .select("id, proyecto_id, fecha, titulo, descripcion, video_url, bitacora_fotos(id, foto_url, orden)")
         .order("fecha", { ascending: false }),
-      supabase.from("proyectos_maestro").select("id, cliente_nombre").order("cliente_nombre"),
+      supabase.from("proyectos_maestro").select("id, cliente_nombre, estado").order("cliente_nombre"),
     ]);
 
     const projMap = new Map<string, string>();
     if (proyRes.data) {
-      setProyectos(proyRes.data as Proyecto[]);
-      (proyRes.data as Proyecto[]).forEach((p) => projMap.set(p.id, p.cliente_nombre ?? "Sin nombre"));
+      const proys = proyRes.data as Array<Proyecto & { estado: EstadoProyecto }>;
+      setProyectos(proys);
+      const estadoMap = new Map<string, EstadoProyecto>();
+      proys.forEach((p) => {
+        projMap.set(p.id, p.cliente_nombre ?? "Sin nombre");
+        estadoMap.set(p.id, p.estado);
+      });
+      setEstadoPorProyecto(estadoMap);
     }
 
     if (entradasRes.data) {
@@ -116,6 +126,19 @@ export default function BitacoraPage() {
 
   const entradasFiltradas =
     filtroProyecto === "TODOS" ? entradas : entradas.filter((e) => e.proyecto_id === filtroProyecto);
+
+  function aItemTimeline(entrada: Entrada): BitacoraTimelineEntry {
+    return {
+      id: entrada.id,
+      fecha: entrada.fecha,
+      titulo: entrada.titulo,
+      descripcion: entrada.descripcion,
+      proyectoNombre: entrada.proyecto_nombre,
+      proyectoEstado: estadoPorProyecto.get(entrada.proyecto_id),
+      imagenes: entrada.fotos.map((f) => f.foto_url),
+      videoUrl: entrada.video_url,
+    };
+  }
 
   // ── Compartir ─────────────────────────────────────────────────────────
 
@@ -287,6 +310,19 @@ export default function BitacoraPage() {
         </Button>
       </div>
 
+      {!mostrarForm && (
+        <GuiaUso
+          id="bitacora-obra-premium"
+          titulo="¿Cómo funciona la Bitácora de Obra?"
+          pasos={[
+            { titulo: "Elige proyecto y fecha", desc: "Cada entrada queda vinculada a una obra y a un día específico. Puedes registrar días pasados." },
+            { titulo: "Registra la actividad", desc: "Escribe qué se hizo hoy: avance en estructura, instalaciones, acabados. Sin tecnicismos." },
+            { titulo: "Adjunta fotos", desc: "Súbelas desde la cámara o la galería del celular/PC. Quedan agrupadas por día en la línea de tiempo." },
+          ]}
+          tip="Registrar la bitácora diariamente te protege legalmente ante cualquier reclamo del cliente sobre el avance de obra."
+        />
+      )}
+
       {/* Filtro por proyecto + compartir */}
       <div className="flex gap-3 mb-4 flex-wrap items-center">
         <ProyectoCombobox
@@ -328,9 +364,10 @@ export default function BitacoraPage() {
           </TabsList>
 
           <TabsContent value="avances">
-            <ListaAvances
+            <BitacoraTimeline
               entradas={entradasFiltradas}
               loading={loading}
+              getItem={aItemTimeline}
               onEditar={abrirEditarAvance}
               onEliminar={(e) => void eliminarAvance(e)}
             />
@@ -447,9 +484,10 @@ export default function BitacoraPage() {
         </Tabs>
       ) : (
         // ── Sin filtro: lista global de avances de todos los proyectos ──
-        <ListaAvances
+        <BitacoraTimeline
           entradas={entradasFiltradas}
           loading={loading}
+          getItem={aItemTimeline}
           onEditar={abrirEditarAvance}
           onEliminar={(e) => void eliminarAvance(e)}
         />
@@ -467,98 +505,6 @@ export default function BitacoraPage() {
           }}
         />
       )}
-    </div>
-  );
-}
-
-// ─── Lista de avances (global o filtrada) — mismo patrón visual que /compras ──
-
-function ListaAvances({
-  entradas,
-  loading,
-  onEditar,
-  onEliminar,
-}: {
-  entradas: Entrada[];
-  loading: boolean;
-  onEditar: (entrada: Entrada) => void;
-  onEliminar: (entrada: Entrada) => void;
-}) {
-  if (loading) {
-    return <div className="flex justify-center py-16 text-gray-400 text-sm">Cargando...</div>;
-  }
-
-  if (entradas.length === 0) {
-    return (
-      <div className="text-center py-16 text-gray-400 text-sm">
-        Sin avances registrados. Agrega el primero con el botón de arriba.
-      </div>
-    );
-  }
-
-  return (
-    <div className="rounded-xl border border-gray-200 overflow-hidden bg-white">
-      {entradas.map((entrada) => (
-        <div
-          key={entrada.id}
-          className="flex items-center gap-2 border-b border-gray-100 px-2 py-2 last:border-b-0 hover:bg-gray-50/60 sm:gap-3 sm:px-3"
-        >
-          {/* Miniatura */}
-          <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100">
-            {entrada.fotos[0] ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={entrada.fotos[0].foto_url} alt="" className="size-full object-cover" />
-            ) : (
-              <BookOpen className="size-4 text-gray-300" />
-            )}
-          </div>
-
-          {/* Título + descripción */}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="truncate text-sm font-medium text-gray-900">{entrada.titulo}</span>
-              {entrada.video_url && <PlayCircle className="size-3.5 shrink-0 text-blue-500" />}
-            </div>
-            {entrada.descripcion && (
-              <p className="truncate text-xs text-gray-500">{entrada.descripcion}</p>
-            )}
-          </div>
-
-          {/* Fecha + proyecto */}
-          <div className="hidden shrink-0 flex-col items-end text-right sm:flex">
-            <span className="text-xs text-gray-400">
-              {new Date(entrada.fecha).toLocaleDateString("es-CO", { day: "numeric", month: "short" })}
-            </span>
-            <span className="max-w-[140px] truncate text-xs text-gray-400" title={entrada.proyecto_nombre}>
-              {entrada.proyecto_nombre}
-            </span>
-          </div>
-          <span
-            className="max-w-[72px] shrink-0 truncate text-right text-xs text-gray-400 sm:hidden"
-            title={entrada.proyecto_nombre}
-          >
-            {entrada.proyecto_nombre}
-          </span>
-
-          {/* Editar/eliminar */}
-          <div className="flex shrink-0 items-center">
-            <button
-              onClick={() => onEditar(entrada)}
-              title="Editar"
-              className="flex size-8 items-center justify-center rounded-lg text-gray-300 hover:bg-blue-50 hover:text-blue-600"
-            >
-              <Pencil className="size-3.5" />
-            </button>
-            <button
-              onClick={() => onEliminar(entrada)}
-              title="Eliminar"
-              className="flex size-8 items-center justify-center rounded-lg text-gray-300 hover:bg-red-50 hover:text-red-600"
-            >
-              <Trash2 className="size-3.5" />
-            </button>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }
