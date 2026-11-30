@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { ClipboardList, PlusCircle, ShoppingCart, Calendar, BookOpen } from "lucide-react";
+import { ClipboardList, PlusCircle, ShoppingCart, Calendar, BookOpen, ClipboardCheck } from "lucide-react";
 
 const navItems = [
   { href: "/proyectos", icon: ClipboardList, label: "Proyectos" },
@@ -11,6 +11,7 @@ const navItems = [
   { href: "/compras", icon: ShoppingCart, label: "Compras" },
   { href: "/calendario", icon: Calendar, label: "Calendario" },
   { href: "/bitacora", icon: BookOpen, label: "Bitácora" },
+  { href: "/hitos", icon: ClipboardCheck, label: "Hitos" },
 ];
 
 export function MobileBottomNav() {

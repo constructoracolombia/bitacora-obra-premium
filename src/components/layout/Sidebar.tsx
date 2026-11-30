@@ -13,6 +13,7 @@ import {
   ShoppingCart,
   Calendar,
   BookOpen,
+  ClipboardCheck,
   LogOut,
 } from "lucide-react";
 
@@ -22,6 +23,7 @@ const navItems = [
   { href: "/compras", icon: ShoppingCart, label: "Compras" },
   { href: "/calendario", icon: Calendar, label: "Calendario" },
   { href: "/bitacora", icon: BookOpen, label: "Bitácora" },
+  { href: "/hitos", icon: ClipboardCheck, label: "Hitos" },
 ];
 
 export function Sidebar() {
